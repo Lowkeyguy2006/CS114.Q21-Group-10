@@ -1,0 +1,26 @@
+# Ignore all environment files
+.env
+*.env
+# Ignore virtual environment folders
+venv/
+__pycache__/
+# Node modules
+node_modules/
+# OS files
+.DS_Store
+# IDE files
+.idea/
+*.log
+# Data folder
+data/
+# Keep example env
+!example_env
+data/
+
+# Build files
+dist/
+build/
+
+# Checkpoints/model
+checkpoints/
+models/

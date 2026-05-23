@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Depression Detector – Pipeline Visualizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;
+      --text:#e6edf3;--muted:#7d8590;--accent:#58a6ff;--accent2:#79c0ff;
+      --green:#3fb950;--yellow:#d29922;--orange:#f0883e;--red:#f85149;
+      --purple:#bc8cff;--grad1:linear-gradient(135deg,#1f6feb,#a371f7);
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;overflow-x:hidden}
+
+    header{background:linear-gradient(180deg,#161b22,#0d1117);border-bottom:1px solid var(--border);padding:20px 40px;display:flex;align-items:center;gap:16px}
+    .logo{width:44px;height:44px;background:var(--grad1);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+    header h1{font-size:19px;font-weight:700}
+    header p{font-size:12px;color:var(--muted);margin-top:2px}
+    .badge{margin-left:auto;background:rgba(88,166,255,.12);color:var(--accent);border:1px solid rgba(88,166,255,.25);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600}
+
+    .container{max-width:1000px;margin:0 auto;padding:36px 24px 80px}
+
+    /* Input */
+    .input-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:28px}
+    .input-card h2{font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+    .input-row{display:flex;gap:12px;align-items:stretch}
+    textarea{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--text);font-family:'Inter',sans-serif;font-size:15px;resize:none;height:76px;outline:none;transition:border-color .2s}
+    textarea:focus{border-color:var(--accent)}
+    textarea::placeholder{color:var(--muted)}
+    .run-btn{background:var(--grad1);border:none;border-radius:12px;color:#fff;font-family:'Inter',sans-serif;font-size:14px;font-weight:600;cursor:pointer;padding:0 26px;transition:opacity .2s,transform .15s;white-space:nowrap}
+    .run-btn:hover{opacity:.85;transform:translateY(-1px)}
+    .run-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+    /* API status */
+    #api-status{font-size:12px;margin-top:10px;padding:8px 12px;border-radius:8px;display:none}
+    #api-status.ok{background:rgba(63,185,80,.1);color:var(--green);border:1px solid rgba(63,185,80,.25)}
+    #api-status.err{background:rgba(248,81,73,.1);color:var(--red);border:1px solid rgba(248,81,73,.25)}
+    #api-status.loading{background:rgba(88,166,255,.1);color:var(--accent);border:1px solid rgba(88,166,255,.25)}
+
+    /* Pipeline */
+    .pipeline{display:flex;flex-direction:column;gap:0}
+    .step-wrapper{display:flex;flex-direction:column;align-items:center}
+    .connector{width:2px;height:28px;background:var(--border)}
+    .connector.active{background:linear-gradient(180deg,var(--accent),var(--accent));animation:glow .5s ease}
+    @keyframes glow{0%{opacity:.3}100%{opacity:1}}
+
+    .step-card{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;transition:border-color .3s}
+    .step-card.active{border-color:var(--accent)}
+    .step-card.done{border-color:var(--green)}
+
+    .step-header{display:flex;align-items:center;gap:14px;padding:16px 22px;cursor:pointer;user-select:none;transition:background .2s}
+    .step-header:hover{background:var(--surface2)}
+    .step-num{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;transition:all .3s}
+    .step-num.waiting{background:rgba(125,133,144,.1);color:var(--muted);border:1px solid var(--border)}
+    .step-num.running{background:rgba(88,166,255,.2);color:var(--accent);border:1px solid rgba(88,166,255,.4);animation:pulse 1.5s infinite}
+    .step-num.done{background:rgba(63,185,80,.2);color:var(--green);border:1px solid rgba(63,185,80,.4)}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(88,166,255,.4)}50%{box-shadow:0 0 0 6px rgba(88,166,255,0)}}
+    .step-title{flex:1}
+    .step-title h3{font-size:14px;font-weight:600}
+    .step-title p{font-size:12px;color:var(--muted);margin-top:2px}
+    .chevron{color:var(--muted);transition:transform .3s;font-size:18px}
+    .step-card.open .chevron{transform:rotate(90deg)}
+    .step-body{max-height:0;overflow:hidden;transition:max-height .5s ease}
+    .step-card.open .step-body{max-height:1500px}
+    .step-body-inner{padding:0 22px 22px;border-top:1px solid var(--border)}
+
+    /* Content */
+    .sub{margin-top:18px}
+    .sub-title{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+
+    /* Text transform */
+    .text-transform{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-top:8px}
+    .text-box{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.6;min-height:42px;word-break:break-word}
+    .text-box.before{border-left:3px solid var(--muted)}
+    .text-box.after{border-left:3px solid var(--green)}
+    .arrow-mid{font-size:20px;color:var(--accent);text-align:center}
+
+    /* Tokens */
+    .token-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+    .tok{padding:3px 9px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:500}
+    .tok.kept{background:rgba(63,185,80,.12);color:var(--green);border:1px solid rgba(63,185,80,.25)}
+    .tok.removed{background:rgba(248,81,73,.08);color:var(--red);border:1px solid rgba(248,81,73,.2);text-decoration:line-through;opacity:.7}
+    .tok.lemma{background:rgba(188,140,255,.12);color:var(--purple);border:1px solid rgba(188,140,255,.25)}
+    .tok.plain{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+
+    /* Feature bars */
+    .feat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+    .feat-item{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:9px 11px}
+    .feat-label{font-size:11px;color:var(--muted);margin-bottom:5px;display:flex;justify-content:space-between}
+    .feat-label span{color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px}
+    .bar-bg{height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+    .bar-fill{height:100%;border-radius:3px;width:0%;transition:width 1s ease}
+    .c-neg{background:var(--red)}.c-pos{background:var(--green)}.c-neu{background:var(--muted)}
+    .c-cmp{background:var(--accent)}.c-nrc{background:var(--purple)}.c-str{background:var(--orange)}
+
+    /* Emotion */
+    .emo-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+    .emo{padding:3px 9px;border-radius:5px;font-size:11px;font-weight:500;border:1px solid;transition:opacity .3s}
+    .emo.inactive{opacity:.25}
+    .anger{background:rgba(248,81,73,.1);color:#f85149;border-color:rgba(248,81,73,.3)}
+    .anticipation{background:rgba(240,136,62,.1);color:#f0883e;border-color:rgba(240,136,62,.3)}
+    .disgust{background:rgba(125,133,144,.1);color:#7d8590;border-color:rgba(125,133,144,.3)}
+    .fear{background:rgba(188,140,255,.1);color:#bc8cff;border-color:rgba(188,140,255,.3)}
+    .joy{background:rgba(255,215,0,.1);color:#ffd700;border-color:rgba(255,215,0,.3)}
+    .negative{background:rgba(248,81,73,.07);color:#f85149;border-color:rgba(248,81,73,.18)}
+    .positive{background:rgba(63,185,80,.1);color:#3fb950;border-color:rgba(63,185,80,.3)}
+    .sadness{background:rgba(88,166,255,.1);color:#58a6ff;border-color:rgba(88,166,255,.3)}
+    .surprise{background:rgba(121,192,255,.1);color:#79c0ff;border-color:rgba(121,192,255,.3)}
+    .trust{background:rgba(57,211,83,.1);color:#39d353;border-color:rgba(57,211,83,.3)}
+
+    /* Risk */
+    .result-big{display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px;margin-top:10px;background:var(--surface2);border-radius:13px;border:1px solid var(--border)}
+    .level-badge{padding:9px 26px;border-radius:50px;font-size:20px;font-weight:800}
+    .level-Normal{background:rgba(63,185,80,.12);color:var(--green);border:2px solid rgba(63,185,80,.35)}
+    .level-Mild{background:rgba(240,136,62,.12);color:var(--orange);border:2px solid rgba(240,136,62,.35)}
+    .level-Moderate{background:rgba(210,153,34,.12);color:var(--yellow);border:2px solid rgba(210,153,34,.35)}
+    .level-Severe{background:rgba(248,81,73,.12);color:var(--red);border:2px solid rgba(248,81,73,.35)}
+
+    .prob-ring{width:110px;height:110px;position:relative}
+    .prob-ring svg{transform:rotate(-90deg)}
+    .ring-bg{fill:none;stroke:var(--border);stroke-width:8}
+    .ring-fill{fill:none;stroke-width:8;stroke-linecap:round;stroke-dasharray:283;stroke-dashoffset:283;transition:stroke-dashoffset 1.2s ease,stroke .3s}
+    .ring-text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .ring-pct{font-size:20px;font-weight:800}
+    .ring-lbl{font-size:9px;color:var(--muted);margin-top:2px;text-align:center}
+
+    .svm-box{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:12px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.9;margin-top:8px}
+    .svm-box .kw{color:var(--purple)}.svm-box .val{color:var(--accent2)}.svm-box .cm{color:var(--muted)}
+
+    /* Tags */
+    .topic-row{margin-bottom:10px;padding:10px 12px;background:var(--surface2);border-radius:9px;border:1px solid var(--border)}
+    .topic-row.match{border-color:rgba(88,166,255,.3)}
+    .topic-header{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+    .topic-label{padding:3px 10px;border-radius:5px;font-size:12px;font-weight:600}
+    .topic-label.match{background:rgba(88,166,255,.12);color:var(--accent);border:1px solid rgba(88,166,255,.3)}
+    .topic-label.no-match{background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
+    .kw-pill{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-family:'JetBrains Mono',monospace;margin:2px}
+    .kw-pill.hit{background:rgba(88,166,255,.18);color:var(--accent2)}
+    .kw-pill.miss{background:var(--surface);color:var(--muted)}
+
+    .notice{display:flex;align-items:flex-start;gap:8px;padding:10px 13px;border-radius:9px;font-size:12px;margin-top:10px}
+    .notice.info{background:rgba(88,166,255,.07);border:1px solid rgba(88,166,255,.2);color:var(--accent2)}
+
+    .spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .placeholder{padding:20px;text-align:center;color:var(--muted);font-size:13px}
+
+    @media(max-width:600px){
+      .text-transform{grid-template-columns:1fr}.arrow-mid{transform:rotate(90deg)}
+      .feat-grid{grid-template-columns:1fr}.input-row{flex-direction:column}
+      .run-btn{height:46px}
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🧠</div>
+  <div>
+    <h1>Depression Detector – Pipeline Visualizer</h1>
+    <p>Powered by the real backend API – no re-computation</p>
+  </div>
+  <div class="badge">CS114 · Group 10</div>
+</header>
+
+<div class="container">
+
+  <!-- Config -->
+  <div class="input-card" style="margin-bottom:14px;padding:14px 20px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--muted);flex-shrink:0">API Base URL:</span>
+      <input id="apiBase" value="http://127.0.0.1:8000"
+        style="flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;outline:none"/>
+      <span id="api-indicator" style="font-size:12px;color:var(--muted)">● Not tested</span>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-card">
+    <h2>✏️ Nhập tin nhắn</h2>
+    <div class="input-row">
+      <textarea id="userInput" placeholder="e.g. Hi, I am sad today…">Hi, I am sad today</textarea>
+      <button class="run-btn" id="runBtn" onclick="runPipeline()">▶ Run Pipeline</button>
+    </div>
+    <div id="api-status"></div>
+    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <span style="font-size:12px;color:var(--muted)">Try:</span>
+      <button onclick="setEx(this)" data-text="I feel so empty and hopeless lately. Everything feels pointless and I don't know how to keep going." style="all:unset;cursor:pointer;font-size:12px;color:var(--accent);text-decoration:underline">"I feel so empty and hopeless…"</button>
+      <button onclick="setEx(this)" data-text="Failed my exam again, I'm such a failure. My parents are going to be so disappointed in me." style="all:unset;cursor:pointer;font-size:12px;color:var(--accent);text-decoration:underline">"Failed my exam…"</button>
+      <button onclick="setEx(this)" data-text="Just had a great dinner with my family! Life is beautiful sometimes, really grateful today." style="all:unset;cursor:pointer;font-size:12px;color:var(--accent);text-decoration:underline">"Just had a great dinner…"</button>
+      <button onclick="setEx(this)" data-text="I'm feeling a bit stressed about my upcoming university exam, but I will try my best." style="all:unset;cursor:pointer;font-size:12px;color:var(--accent);text-decoration:underline">"I'm feeling stressed…"</button>
+    </div>
+  </div>
+
+  <!-- Pipeline -->
+  <div class="pipeline">
+
+    <div class="step-wrapper">
+      <div class="step-card" id="card-1">
+        <div class="step-header" onclick="toggle(1)">
+          <div class="step-num waiting" id="num-1">1</div>
+          <div class="step-title"><h3>🧹 Tiền xử lý</h3><p>Làm sạch → Chuẩn hóa các từ rút gọn → Tokenize → Loại bỏ stopword → Lemmatize</p></div>
+          <span class="chevron">›</span>
+        </div>
+        <div class="step-body"><div class="step-body-inner" id="body-1"><div class="placeholder">Chạy pipeline để xem kết quả.</div></div></div>
+      </div>
+    </div>
+
+    <div class="connector" id="con-1"></div>
+
+    <div class="step-wrapper">
+      <div class="step-card" id="card-2">
+        <div class="step-header" onclick="toggle(2)">
+          <div class="step-num waiting" id="num-2">2</div>
+          <div class="step-title"><h3>🔬 Trích xuất đặc trưng</h3><p>VADER (4) + NRC Emotions (10) + Structural (7) + TF-IDF (15 000)</p></div>
+          <span class="chevron">›</span>
+        </div>
+        <div class="step-body"><div class="step-body-inner" id="body-2"><div class="placeholder">Chạy pipeline để xem kết quả.</div></div></div>
+      </div>
+    </div>
+
+    <div class="connector" id="con-2"></div>
+
+    <div class="step-wrapper">
+      <div class="step-card" id="card-3">
+        <div class="step-header" onclick="toggle(3)">
+          <div class="step-num waiting" id="num-3">3</div>
+          <div class="step-title"><h3>🤖 Phân loại trầm cảm</h3><p>SVM scores → Sigmoid → Risk level</p></div>
+          <span class="chevron">›</span>
+        </div>
+        <div class="step-body"><div class="step-body-inner" id="body-3"><div class="placeholder">Chạy pipeline để xem kết quả.</div></div></div>
+      </div>
+    </div>
+
+    <div class="connector" id="con-3"></div>
+
+    <div class="step-wrapper">
+      <div class="step-card" id="card-4">
+        <div class="step-header" onclick="toggle(4)">
+          <div class="step-num waiting" id="num-4">4</div>
+          <div class="step-title"><h3>🏷️ Phân loại tag chủ đề</h3><p>Keyword pattern matching → topic category</p></div>
+          <span class="chevron">›</span>
+        </div>
+        <div class="step-body"><div class="step-body-inner" id="body-4"><div class="placeholder">Chạy pipeline để xem kết quả.</div></div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function setEx(btn){ document.getElementById('userInput').value = btn.dataset.text }
+function toggle(n){ document.getElementById('card-'+n).classList.toggle('open') }
+function openCard(n){ document.getElementById('card-'+n).classList.add('open') }
+function setState(n, s){
+  const num = document.getElementById('num-'+n);
+  const card = document.getElementById('card-'+n);
+  num.className = 'step-num '+s;
+  num.textContent = s === 'done' ? '✓' : n;
+  card.classList.toggle('done', s==='done');
+  card.classList.toggle('active', s==='running');
+}
+function activateCon(n){ document.getElementById('con-'+n).classList.add('active') }
+function setBody(n, html){ document.getElementById('body-'+n).innerHTML = html }
+function loading(n){ setBody(n,'<div class="placeholder"><div class="spinner"></div></div>') }
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)) }
+function bar(label, val, max, cls){
+  const pct = Math.min(100, Math.round(Math.abs(val)/max*100));
+  return `<div class="feat-item">
+    <div class="feat-label">${label}<span>${val}</span></div>
+    <div class="bar-bg"><div class="bar-fill ${cls}" data-pct="${pct}" style="width:0%"></div></div>
+  </div>`;
+}
+function animateBars(){
+  document.querySelectorAll('.bar-fill[data-pct]').forEach(el=>{
+    setTimeout(()=>el.style.width=el.dataset.pct+'%', 80);
+  });
+}
+function animateRing(prob, level){
+  const colors={Normal:'#3fb950',Mild:'#f0883e',Moderate:'#d29922',Severe:'#f85149'};
+  const ring=document.getElementById('ring-fill');
+  const txt=document.getElementById('ring-pct');
+  if(!ring||!txt) return;
+  ring.style.stroke = colors[level]||'#58a6ff';
+  setTimeout(()=>{ ring.style.strokeDashoffset = 283 - 283*prob; }, 80);
+  let cur=0; const target=Math.round(prob*100); const inc=target/40;
+  const t=setInterval(()=>{ cur=Math.min(cur+inc,target); txt.textContent=Math.round(cur)+'%'; if(cur>=target)clearInterval(t); },20);
+}
+
+async function runPipeline(){
+  const text = document.getElementById('userInput').value.trim();
+  if(!text) return;
+
+  const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+  const btn  = document.getElementById('runBtn');
+  const status = document.getElementById('api-status');
+
+  btn.disabled = true;
+  status.style.display='block';
+  status.className=''; status.classList.add('loading');
+  status.textContent='⏳ Calling API…';
+
+  // Reset
+  [1,2,3,4].forEach(n=>{
+    setState(n,'waiting');
+    document.getElementById('con-'+n)?.classList.remove('active');
+    loading(n);
+  });
+
+  let data;
+  try {
+    const resp = await fetch(`${base}/demo/pipeline`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text})
+    });
+    if(!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+    data = await resp.json();
+    status.className=''; status.classList.add('ok');
+    status.textContent=`✅ API responded successfully`;
+    document.getElementById('api-indicator').textContent='● Connected';
+    document.getElementById('api-indicator').style.color='var(--green)';
+  } catch(e) {
+    status.className=''; status.classList.add('err');
+    status.textContent=`❌ API error: ${e.message}. Đảm bảo rằng backend đang chạy tại ${base}`;
+    btn.disabled=false;
+    [1,2,3,4].forEach(n=>setBody(n,`<div class="placeholder" style="color:var(--red)">⚠️ Không thể kết nối với API. Đảm bảo rằng backend đang chạy</div>`));
+    return;
+  }
+
+  btn.disabled=false;
+
+  // ──────────────────────────────────────────
+  //  STEP 1: PREPROCESSING
+  // ──────────────────────────────────────────
+  await delay(100);
+  setState(1,'running'); openCard(1);
+  const prep = data.preprocessing;
+
+  let h1='';
+  for(const step of prep.trace){
+    if(step.kept !== undefined){
+      // Stopword removal
+      h1+=`<div class="sub">
+        <div class="sub-title">${step.icon} ${step.step}</div>
+        <div class="token-list">
+          ${step.kept.map(t=>`<span class="tok kept">${t}</span>`).join('')}
+          ${step.removed.map(t=>`<span class="tok removed">${t}</span>`).join('')}
+        </div>
+        <div class="notice info">ℹ️ <b style="color:var(--green)">Green</b> = Giữ lại · <b style="color:var(--red)">Red</b> = Loại bỏ. Từ phủ định (not, never, no…) luôn được giữ lại.</div>
+      </div>`;
+    } else if(step.lemma_pairs !== undefined){
+      // Lemmatization
+      h1+=`<div class="sub">
+        <div class="sub-title">${step.icon} ${step.step}</div>
+        <div class="token-list">
+          ${step.lemma_pairs.map(p=>p.orig!==p.lemma
+            ? `<span class="tok lemma" title="${p.orig} → ${p.lemma}">${p.orig} → ${p.lemma}</span>`
+            : `<span class="tok kept">${p.orig}</span>`
+          ).join('')}
+        </div>
+        ${step.lemma_pairs.every(p=>p.orig===p.lemma)?'<div style="font-size:11px;color:var(--muted);margin-top:6px">Không có lemmatization nào cần thay đổi.</div>':''}
+      </div>`;
+    } else {
+      // Generic before/after
+      h1+=`<div class="sub">
+        <div class="sub-title">${step.icon} ${step.step}${step.note?` <span style="color:var(--orange);font-weight:400">(${step.note})</span>`:''}</div>
+        <div class="text-transform">
+          <div class="text-box before">${escHtml(step.before)}</div>
+          <div class="arrow-mid">→</div>
+          <div class="text-box after">${escHtml(step.after)}</div>
+        </div>
+      </div>`;
+    }
+  }
+  h1+=`<div class="sub">
+    <div class="sub-title">✅ Final preprocessed text → input cho TF-IDF</div>
+    <div class="text-box after" style="font-weight:600">${escHtml(prep.final_text)||'(empty)'}</div>
+  </div>`;
+  setBody(1, h1);
+  setState(1,'done'); activateCon(1);
+
+  // ──────────────────────────────────────────
+  //  STEP 2: FEATURES
+  // ──────────────────────────────────────────
+  await delay(200);
+  setState(2,'running'); openCard(2);
+  const feat = data.features;
+  const v = feat.vader; const nrc = feat.nrc; const st = feat.structural;
+
+  const vCmpLabel = v.vader_compound >= 0.05 ? '😊 Positive' : v.vader_compound <= -0.05 ? '😔 Negative' : '😐 Neutral';
+  const nrcActive = Object.entries(nrc.scores).filter(([,val])=>val>0);
+
+  let h2=`
+    <div class="sub">
+      <div class="sub-title">😊 VADER Sentiment (4 đặc trưng) – áp dụng cho <b>text nguyên bản</b></div>
+      <div class="notice info">ℹ️ VADER được áp dụng trực tiếp trên văn bản gốc nhằm bảo toàn dấu câu và các tín hiệu cảm xúc như dấu chấm than kép (“!!”) hoặc chữ in hoa.</div>
+      <div class="feat-grid" style="margin-top:10px">
+        ${bar('Negativity (vader_neg)', v.vader_neg, 1, 'c-neg')}
+        ${bar('Positivity (vader_pos)', v.vader_pos, 1, 'c-pos')}
+        ${bar('Neutral (vader_neu)', v.vader_neu, 1, 'c-neu')}
+        ${bar('Compound (vader_compound)', Math.abs(v.vader_compound), 1, 'c-cmp')}
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:var(--muted)">Overall: <b style="color:var(--text)">${vCmpLabel}</b> (compound = ${v.vader_compound})</div>
+    </div>
+
+    <div class="sub">
+      <div class="sub-title">🎭 NRC Emotion Lexicon (10 đặc trưng)</div>
+      <div class="notice info">ℹ️ Tra cứu cấp từ against NRC lexicon. Điểm = số từ phù hợp / tổng số từ.</div>
+      <div class="emo-tags">
+        ${Object.entries(nrc.scores).map(([e,val])=>
+          `<span class="emo ${e} ${val>0?'':'inactive'}">${e}${val>0?` (${val})`:''}</span>`
+        ).join('')}
+      </div>
+      ${Object.keys(nrc.hits).length>0?`
+        <div class="sub-title" style="margin-top:12px">Words that triggered NRC emotions:</div>
+        <div class="token-list">
+          ${Object.entries(nrc.hits).map(([w,es])=>
+            `<span class="tok lemma" title="${es.join(', ')}">${w} → [${es.join(', ')}]</span>`
+          ).join('')}
+        </div>`:'<div style="font-size:11px;color:var(--muted);margin-top:8px">Không tìm thấy từ nào phù hợp với lexicon NRC cho Input này.</div>'}
+    </div>
+
+    <div class="sub">
+      <div class="sub-title">🏗️ Structural Feature (7 đặc trưng) – được áp dụng cho <b>text nguyên bản</b></div>
+      <div class="feat-grid">
+        ${bar('Text Length (chars)', st.text_len, 500, 'c-str')}
+        ${bar('Word Count', st.word_count, 100, 'c-str')}
+        ${bar('Sentence Count', st.sent_count, 10, 'c-str')}
+        ${bar('Avg Word Length', st.avg_word_len, 10, 'c-str')}
+        ${bar('Exclamation ! Count', st.exclaim_count, 10, 'c-str')}
+        ${bar('Question ? Count', st.question_count, 10, 'c-str')}
+        ${bar('1st-Person Ratio (LIWC)', st.liwc_first_person, 1, 'c-str')}
+      </div>
+    </div>
+
+    <div class="sub">
+      <div class="sub-title">📄 TF-IDF Sparse Vector (15 000 đặc trưng)</div>
+      <div class="notice info">ℹ️ Token được tiền xử lý được ánh xạ đến một vector thưa 15 000 chiều thông qua từ vựng TF-IDF đã được fitted. Chỉ hiển thị các token có mặt.</div>
+      <div class="token-list">
+        ${prep.final_tokens.slice(0,25).map(t=>`<span class="tok plain">${escHtml(t)}</span>`).join('')}
+        ${prep.final_tokens.length>25?`<span style="font-size:11px;color:var(--muted)">+${prep.final_tokens.length-25} more…</span>`:''}
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px">Các token này ánh xạ đến các cột trong ma trận TF-IDF. Kết hợp với 21 đặc trưng dày → <b style="color:var(--text)">15 021 tổng số đặc trưng</b> được cấp cho SVM.</div>
+    </div>`;
+
+  setBody(2, h2);
+  animateBars();
+  setState(2,'done'); activateCon(2);
+
+  // ──────────────────────────────────────────
+  //  STEP 3: CLASSIFICATION
+  // ──────────────────────────────────────────
+  await delay(200);
+  setState(3,'running'); openCard(3);
+  const cls = data.classification;
+  const lvlMsgs = {
+    Normal:'✅ Không có dấu hiệu đáng kể của trầm cảm.',
+    Mild:'⚠️ Dấu hiệu nhẹ của căng thẳng. Người dùng có thể đang trải qua thời gian khó khăn.',
+    Moderate:'🔶 Rủi ro trung bình. Cân nhắc liên hệ để được hỗ trợ.',
+    Severe:'🚨 Chỉ số rủi ro cao. Hỗ trợ chuyên môn được khuyến nghị mạnh mẽ.'
+  };
+
+  let h3=`
+    <div class="sub">
+      <div class="sub-title">⚙️ SVM Decision Function</div>
+      <div class="svm-box">
+        <span class="cm">// 1. Vector đặc trưng</span><br>
+        X = <span class="kw">hstack</span>([X_tfidf (<span class="val">15 000-dim</span>), X_dense_scaled (<span class="val">21-dim</span>)])<br>
+        <span class="cm">// 2. Linear SVM score</span><br>
+        z = X · <span class="kw">w</span> + <span class="kw">b</span>&nbsp;&nbsp;<span class="cm">// trained SVM weights & bias</span><br>
+        <span class="cm">// 3. Chuyển thành xác suất</span><br>
+        P(depression) = <span class="kw">sigmoid</span>(z) = 1 / (1 + e<sup>−z</sup>)
+      </div>
+    </div>
+    <div class="sub">
+      <div class="sub-title">📊 Risk Assessment (result from actual model)</div>
+      <div class="result-big">
+        <div class="prob-ring">
+          <svg viewBox="0 0 100 100" width="110" height="110">
+            <circle class="ring-bg" cx="50" cy="50" r="45"/>
+            <circle class="ring-fill" id="ring-fill" cx="50" cy="50" r="45"/>
+          </svg>
+          <div class="ring-text">
+            <div class="ring-pct" id="ring-pct" style="color:var(--accent)">0%</div>
+            <div class="ring-lbl">Depression<br>Probability</div>
+          </div>
+        </div>
+        <div class="level-badge level-${cls.level}">${cls.level}</div>
+        <div style="font-size:13px;color:var(--muted);text-align:center">${lvlMsgs[cls.level]||''}</div>
+        <div style="font-size:11px;color:var(--muted)">Thresholds: ≤50% Normal · ≤70% Mild · ≤90% Moderate · >90% Severe</div>
+      </div>
+    </div>`;
+
+  setBody(3, h3);
+  animateRing(cls.probability, cls.level);
+  setState(3,'done'); activateCon(3);
+
+  // ──────────────────────────────────────────
+  //  STEP 4: TAGGING
+  // ──────────────────────────────────────────
+  await delay(200);
+  setState(4,'running'); openCard(4);
+  const tag = data.tagging;
+
+  let h4=`
+    <div class="sub">
+      <div class="sub-title">⚙️ Phương pháp: Regex keyword matching dựa trên text nguyên bản</div>
+      <div class="notice info">ℹ️ Uses <code style="background:rgba(88,166,255,.12);padding:1px 5px;border-radius:4px;font-family:'JetBrains Mono',monospace">re.search(r'\\bkeyword\\b', text.lower())</code> for each topic's keyword list.</div>
+    </div>
+    <div class="sub">
+      <div class="sub-title">🔍 Kết quả Scan Topic</div>
+      ${Object.entries(tag.detail).map(([topic, d])=>`
+        <div class="topic-row ${d.matched?'match':''}">
+          <div class="topic-header">
+            <span class="topic-label ${d.matched?'match':'no-match'}">${topic}</span>
+            ${d.matched
+              ? `<span style="font-size:11px;color:var(--green)">✓ ${d.hits.length} keyword(s) matched: ${d.hits.join(', ')}</span>`
+              : `<span style="font-size:11px;color:var(--muted)">No match</span>`}
+          </div>
+          <div>
+            ${d.keywords.map(k=>`<span class="kw-pill ${d.hits.includes(k)?'hit':'miss'}">${k}</span>`).join('')}
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="sub">
+      <div class="sub-title">🏷️ Final Tag</div>
+      <div class="token-list">
+        <span class="tok kept" style="font-size:14px;padding:6px 14px;font-weight:700">${escHtml(tag.final_tag)}</span>
+      </div>
+    </div>`;
+
+  setBody(4, h4);
+  setState(4,'done');
+}
+
+function escHtml(str){
+  if(!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Auto-run on load with a small delay
+window.addEventListener('load',()=>setTimeout(runPipeline, 600));
+</script>
+</body>
+</html>
